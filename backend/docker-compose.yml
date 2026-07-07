@@ -1,0 +1,79 @@
+# Development-only compose file for backend-focused local work.
+# Use the repository root docker-compose.yml for the full demo environment
+# that includes frontend and Nginx.
+services:
+  backend:
+    build:
+      context: .
+    container_name: lifeinbox-ai-backend
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: mysql+pymysql://lifeinbox:lifeinbox@mysql:3306/lifeinbox_ai
+      REDIS_URL: redis://redis:6379/0
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    volumes:
+      - .:/app
+    ports:
+      - "8000:8000"
+    depends_on:
+      - mysql
+      - redis
+      - celery_worker
+
+  celery_worker:
+    build:
+      context: .
+    container_name: lifeinbox-ai-celery-worker
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: mysql+pymysql://lifeinbox:lifeinbox@mysql:3306/lifeinbox_ai
+      REDIS_URL: redis://redis:6379/0
+    command: celery -A app.tasks.celery_app:celery_app worker --loglevel=info
+    volumes:
+      - .:/app
+    depends_on:
+      - mysql
+      - redis
+
+  celery_beat:
+    build:
+      context: .
+    container_name: lifeinbox-ai-celery-beat
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: mysql+pymysql://lifeinbox:lifeinbox@mysql:3306/lifeinbox_ai
+      REDIS_URL: redis://redis:6379/0
+    command: celery -A app.tasks.celery_app:celery_app beat --loglevel=info
+    volumes:
+      - .:/app
+    depends_on:
+      - mysql
+      - redis
+
+  mysql:
+    image: mysql:8.4
+    container_name: lifeinbox-ai-mysql
+    environment:
+      MYSQL_DATABASE: lifeinbox_ai
+      MYSQL_USER: lifeinbox
+      MYSQL_PASSWORD: lifeinbox
+      MYSQL_ROOT_PASSWORD: root
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+  redis:
+    image: redis:7.4-alpine
+    container_name: lifeinbox-ai-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+volumes:
+  mysql_data:
+  redis_data:
